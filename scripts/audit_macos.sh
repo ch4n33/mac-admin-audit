@@ -72,13 +72,20 @@ run_shell "Scheduled Power Events" 'pmset -g sched'
 section "Persistence"
 run_shell "LaunchAgent and LaunchDaemon Plists" 'find /Library/LaunchAgents /Library/LaunchDaemons "$HOME/Library/LaunchAgents" -maxdepth 1 -name "*.plist" 2>/dev/null | sort'
 run_shell "Loaded launchctl Items" 'launchctl list | head -120'
-run_shell "Background Task Management" 'sfltool dumpbtm 2>/dev/null | head -220 || true'
+run_shell "Background Task Management" 'tmp=$(mktemp); sfltool dumpbtm >"$tmp" 2>/dev/null & pid=$!; for _ in 1 2 3 4 5; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; head -220 "$tmp"; rm -f "$tmp"'
 run_shell "Crontab" 'crontab -l 2>&1'
 run_shell "Homebrew Services" 'if command -v brew >/dev/null; then brew services list; else echo "brew not installed"; fi'
 
 section "Network"
 run_shell "Listening TCP Sockets" 'lsof -nP -iTCP -sTCP:LISTEN | head -140'
 run_shell "VPN and Network Apps" 'ls /Applications 2>/dev/null | egrep -i "tailscale|wireguard|vpn|little snitch|lulu|zerotier|cloudflare|mullvad|proton|nord|express" || true'
+
+section "Dotfile and Manifest Exposure"
+if [ -x "$(dirname "$0")/audit_dotfile_metadata.sh" ]; then
+  "$(dirname "$0")/audit_dotfile_metadata.sh" 2>&1 | sed -n '/## Sensitive Path Metadata/,$p'
+else
+  echo "Skipped. Missing scripts/audit_dotfile_metadata.sh."
+fi
 
 section "Developer Environment"
 run_shell "Tool Versions" 'for cmd in git gh brew uv python3 node npm pnpm docker ollama; do if command -v "$cmd" >/dev/null; then printf "%s: " "$cmd"; "$cmd" --version 2>&1 | head -1; fi; done'

@@ -1,6 +1,6 @@
 ---
 name: mac-admin-audit
-description: Audit and manage a local macOS machine across security posture, MDM/profiles, startup and background items, network listeners/VPN extensions, power assertions, updates, storage, resource pressure, developer tools, and suspicious long-running processes. Use when Codex is asked to monitor, inspect, troubleshoot, harden, clean up, or explain Mac administration state, especially before changing Firewall, FileVault, Gatekeeper, login items, LaunchAgents/Daemons, VPN extensions, Homebrew services, or sleep/prevent-sleep behavior.
+description: Audit and manage a local macOS machine across security posture, MDM/profiles, startup and background items, network listeners/VPN extensions, power assertions, updates, storage, resource pressure, developer tools, dotfile/manifest exposure metadata, and suspicious long-running processes. Use when Codex is asked to monitor, inspect, troubleshoot, harden, clean up, or explain Mac administration state, especially before changing Firewall, FileVault, Gatekeeper, login items, LaunchAgents/Daemons, VPN extensions, Homebrew services, shell dotfiles, credentials manifests, or sleep/prevent-sleep behavior.
 ---
 
 # Mac Admin Audit
@@ -8,6 +8,8 @@ description: Audit and manage a local macOS machine across security posture, MDM
 ## Operating Rules
 
 Start with read-only inspection. Do not unload services, kill processes, delete files, change Firewall, remove profiles, modify login items, or clean caches until the user explicitly asks for that specific change.
+
+Do not read sensitive file contents by default. For dotfiles and credential manifests, inspect only metadata: existence, type, owner, permissions, size, mtime, symlink target, parent cloud/git location, ACL/xattr presence, and backup/sync exposure. Reading key names, JSON shape, token values, or command histories requires explicit user opt-in for the specific file or directory.
 
 For any change:
 - State the exact command or UI path.
@@ -31,7 +33,15 @@ Use `--slow` when update discovery is needed:
 bash scripts/audit_macos.sh --slow
 ```
 
-The script is read-only and prints Markdown sections for OS, resources, security, profiles/MDM, power, startup, network, Homebrew services, software update, developer tools, and notable processes.
+The script is read-only and prints Markdown sections for OS, resources, security, profiles/MDM, power, startup, network, Homebrew services, dotfile exposure metadata, software update, developer tools, and notable processes.
+
+Run the dotfile exposure audit directly when the user asks specifically about `~/.*`, shell manifests, credential stores, AI agent state, package-manager auth, or config exposure:
+
+```bash
+bash scripts/audit_dotfile_metadata.sh
+```
+
+This script uses a known-sensitive allowlist and never reads file contents.
 
 ## Analysis Axes
 
@@ -44,7 +54,8 @@ Default triage order:
 4. Persistence: LaunchAgents, LaunchDaemons, login/background items, Homebrew services, cron/periodic jobs.
 5. Resource pressure: CPU, memory compressor/swap, storage, heavy apps, long-running tests or daemons.
 6. Power blockers: `pmset` assertions, `caffeinate`, Handoff/media/network assertions, USB wake sources.
-7. Developer environment: package managers, local servers, Docker/Ollama/test processes, build caches.
+7. Dotfile exposure: permissions, ownership, symlinks, cloud/git parents, stale or unusually large manifests.
+8. Developer environment: package managers, local servers, Docker/Ollama/test processes, build caches.
 
 ## Common Fix Patterns
 
@@ -70,6 +81,13 @@ Startup item:
 MDM/profile:
 - Treat unexpected MDM enrollment or profiles as high priority.
 - Do not remove profiles without user confirmation; some are organization-controlled.
+
+Dotfiles and manifests:
+- Default to metadata-only inspection. Do not run `cat`, `grep`, `jq`, `plutil -p`, `defaults read`, or shell history readers on sensitive paths.
+- Check known paths instead of recursively listing all hidden files in `$HOME`.
+- Flag secret-bearing files or directories that are group/world readable, symlinked into cloud-synced paths, inside git worktrees, or unexpectedly large/recent.
+- Treat `.env`, `.netrc`, `.npmrc`, SSH keys, cloud credentials, kube configs, Docker auth, package-manager tokens, AI-agent state, and shell histories as sensitive.
+- If deeper structure is needed, ask for explicit opt-in and report only key names/section names with values redacted.
 
 ## Output Style
 
