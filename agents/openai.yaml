@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mac Admin Audit"
+  short_description: "Audit and manage macOS admin state"
+  default_prompt: "Use $mac-admin-audit to inspect this Mac across security, startup, network, power, update, and developer-environment axes."
