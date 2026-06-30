@@ -1,6 +1,6 @@
 ---
 name: mac-admin-audit
-description: Audit and manage a local macOS machine across security posture, MDM/profiles, startup and background items, network listeners/VPN extensions, power assertions, updates, storage, resource pressure, developer tools, dotfile/manifest exposure metadata, and suspicious long-running processes. Use when Codex is asked to monitor, inspect, troubleshoot, harden, clean up, or explain Mac administration state, especially before changing Firewall, FileVault, Gatekeeper, login items, LaunchAgents/Daemons, VPN extensions, Homebrew services, shell dotfiles, credentials manifests, or sleep/prevent-sleep behavior.
+description: Audit and manage a local macOS machine across security posture, MDM/profiles, TCC/privacy and sharing settings, startup and background items, network listeners/VPN extensions, power assertions, updates, storage, resource pressure, developer tools, dotfile/manifest exposure metadata, and suspicious long-running processes. Use when Codex is asked to monitor, inspect, troubleshoot, harden, clean up, or explain Mac administration state, especially before changing Firewall, FileVault, Gatekeeper, login items, LaunchAgents/Daemons, VPN extensions, Homebrew services, shell dotfiles, credentials manifests, privacy permissions, sharing services, or sleep/prevent-sleep behavior.
 ---
 
 # Mac Admin Audit
@@ -10,6 +10,10 @@ description: Audit and manage a local macOS machine across security posture, MDM
 Start with read-only inspection. Do not unload services, kill processes, delete files, change Firewall, remove profiles, modify login items, or clean caches until the user explicitly asks for that specific change.
 
 Do not read sensitive file contents by default. For dotfiles and credential manifests, inspect only metadata: existence, type, owner, permissions, size, mtime, symlink target, parent cloud/git location, ACL/xattr presence, and backup/sync exposure. Reading key names, JSON shape, token values, or command histories requires explicit user opt-in for the specific file or directory.
+
+Treat audit output as sensitive. Summarize findings instead of pasting raw output unless the user asks. Redact token-like command arguments, passwords, API keys, authorization headers, URL query strings, private hostnames, and unrelated account identifiers.
+
+If a read-only command fails because of permissions, report the blind spot. Do not retry with `sudo` unless the user explicitly asks for that exact privileged inspection.
 
 For any change:
 - State the exact command or UI path.
@@ -43,6 +47,8 @@ bash scripts/audit_dotfile_metadata.sh
 
 This script uses a known-sensitive allowlist and never reads file contents.
 
+Resolve bundled script paths relative to the skill directory. If the current working directory is not the skill directory, run the scripts by absolute path.
+
 ## Analysis Axes
 
 Interpret results using `references/audit-axes.md` when the user wants a thorough diagnosis, prioritization, or next-step plan.
@@ -50,12 +56,13 @@ Interpret results using `references/audit-axes.md` when the user wants a thoroug
 Default triage order:
 1. Security controls: FileVault, SIP, Gatekeeper, Firewall, stealth mode, signed-app allow rules.
 2. Management controls: DEP/MDM enrollment, configuration profiles, system extensions, network extensions.
-3. Exposure: listening TCP sockets, VPN/tunnel extensions, sharing services, remote login/screen sharing if inspected.
-4. Persistence: LaunchAgents, LaunchDaemons, login/background items, Homebrew services, cron/periodic jobs.
-5. Resource pressure: CPU, memory compressor/swap, storage, heavy apps, long-running tests or daemons.
-6. Power blockers: `pmset` assertions, `caffeinate`, Handoff/media/network assertions, USB wake sources.
-7. Dotfile exposure: permissions, ownership, symlinks, cloud/git parents, stale or unusually large manifests.
-8. Developer environment: package managers, local servers, Docker/Ollama/test processes, build caches.
+3. Privacy and sharing: TCC permissions, Remote Login, Screen Sharing, File Sharing, AirDrop/Handoff.
+4. Exposure: listening TCP sockets, VPN/tunnel extensions, sharing services, remote login/screen sharing if inspected.
+5. Persistence: LaunchAgents, LaunchDaemons, login/background items, Homebrew services, cron/periodic jobs.
+6. Resource pressure: CPU, memory compressor/swap, storage, heavy apps, long-running tests or daemons.
+7. Power blockers: `pmset` assertions, `caffeinate`, Handoff/media/network assertions, USB wake sources.
+8. Dotfile exposure: permissions, ownership, symlinks, cloud/git parents, stale or unusually large manifests.
+9. Developer environment: package managers, local servers, Docker/Ollama/test processes, build caches.
 
 ## Common Fix Patterns
 
@@ -64,9 +71,23 @@ Firewall:
 - Enable with administrator privileges only after user asks: `/usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on`.
 - Consider `--setstealthmode on` only after explaining discovery tradeoffs.
 
+FileVault and Gatekeeper:
+- Treat FileVault off on portable Macs as high priority, but do not enable it without a user-visible recovery-key plan.
+- Treat Gatekeeper disabled as high priority unless the user confirms a temporary development reason.
+- Re-enable only after user approval: `spctl --master-enable`.
+
 Long-running process:
 - Identify project with `ps -p <pid> -o pid,ppid,user,etime,%cpu,%mem,command` and `lsof -a -p <pid> -d cwd`.
 - For dev/test commands, report project root, branch, remote, command, elapsed time, and CPU/memory before proposing stop.
+
+Network listener:
+- Classify by bind address: localhost-only, LAN, all interfaces, or external.
+- Map PID to process, bundle path, code signature, and launch source before proposing Firewall or service changes.
+- Prefer stopping the owning app/service over adding broad Firewall blocks.
+
+Power blocker:
+- Identify assertion owner with `pmset -g assertions` and matching PID details.
+- For `caffeinate` or dev tools, ask whether the session is intentional before stopping it.
 
 Suspicious app/update state:
 - Compare process command path with app bundle path.
@@ -82,6 +103,14 @@ MDM/profile:
 - Treat unexpected MDM enrollment or profiles as high priority.
 - Do not remove profiles without user confirmation; some are organization-controlled.
 
+Privacy and sharing:
+- Prefer System Settings inspection for TCC and Sharing state. Do not reset privacy permissions with `tccutil` unless the user asks for that app/category.
+- For Remote Login, Screen Sharing, File Sharing, and AirDrop/Handoff, explain reachability and convenience tradeoffs before disabling.
+
+Homebrew service:
+- Confirm the service label, executable, user, and data directory.
+- Prefer `brew services stop <formula>` for user-level services and document how to restart.
+
 Dotfiles and manifests:
 - Default to metadata-only inspection. Do not run `cat`, `grep`, `jq`, `plutil -p`, `defaults read`, or shell history readers on sensitive paths.
 - Check known paths instead of recursively listing all hidden files in `$HOME`.
@@ -92,5 +121,7 @@ Dotfiles and manifests:
 ## Output Style
 
 Lead with findings that need action. Separate "changed", "kept", and "needs decision". Include exact PIDs, paths, bundle IDs, and commands when relevant.
+
+When sharing audit results, preserve actionable evidence but redact secrets and unrelated personal identifiers. Keep exact local paths only when they are needed for diagnosis or rollback.
 
 When nothing needs action, say so and list residual watch items only.

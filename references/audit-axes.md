@@ -9,6 +9,8 @@ High:
 - FileVault off on portable Macs.
 - SIP off without a known security/dev reason.
 - Unknown MDM enrollment or unexpected configuration profiles.
+- Full Disk Access, Accessibility, Screen Recording, or Input Monitoring granted to unknown apps.
+- Remote Login or Screen Sharing enabled unexpectedly on untrusted networks.
 - Unsigned or unknown persistent LaunchDaemons/Agents running privileged executables.
 - Public network listeners bound to `0.0.0.0` or external interfaces.
 - Secret-bearing dotfiles or manifests are group/world readable.
@@ -17,6 +19,7 @@ High:
 Medium:
 - Long-running `caffeinate` blocking sleep without intent.
 - VPN/network extension active without current need.
+- File Sharing, AirDrop, Handoff, or network discovery features enabled beyond user intent.
 - Deleted temp/update paths in process command lines.
 - Homebrew or Docker services running unexpectedly.
 - Heavy swap, memory pressure, or runaway CPU.
@@ -47,6 +50,11 @@ Management:
 - `systemextensionsctl list`
 - Network extensions in System Settings.
 
+Privacy and sharing:
+- System Settings > Privacy & Security: Full Disk Access, Accessibility, Screen & System Audio Recording, Input Monitoring, Automation, Developer Tools.
+- System Settings > General > Sharing: Remote Login, Screen Sharing, File Sharing, Remote Management, Content Caching, AirDrop, Handoff.
+- Do not use `tccutil reset` during audit. It changes state.
+
 Persistence:
 - `/Library/LaunchAgents`
 - `/Library/LaunchDaemons`
@@ -75,6 +83,12 @@ Developer state:
 - Long-running `pytest`, `uv`, `node`, `python`, `docker`, `ollama`, `xcodebuild`.
 - Project cwd with `lsof -a -p <pid> -d cwd`.
 - Git branch/remote/status only after identifying a project directory.
+
+Output hygiene:
+- Treat raw audit output as local-sensitive evidence.
+- Redact token-like command arguments, authorization headers, API keys, passwords, URL query strings, private hostnames, and unrelated account identifiers before sharing.
+- Preserve exact PID, bundle ID, launch label, code signature result, and relevant path when needed for diagnosis or rollback.
+- If a command reports permission denied, report the blind spot instead of retrying with `sudo` unless the user explicitly asks.
 
 Dotfile and manifest exposure:
 - Use `scripts/audit_dotfile_metadata.sh` for metadata-only inspection.
@@ -108,6 +122,7 @@ Kept:
 Findings:
 - Security: ...
 - Management: ...
+- Privacy/Sharing: ...
 - Exposure: ...
 - Persistence: ...
 - Resources: ...
